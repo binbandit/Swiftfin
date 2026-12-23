@@ -26,6 +26,7 @@ final class PreviewImageProvider {
         /// The pixel size of one thumbnail within a sheet.
         let tileSize: CGSize
         let interval: Duration
+        let lastThumbnail: Int?
         let sheetURL: (Int) -> URL?
 
         var tilesPerSheet: Int {
@@ -63,15 +64,15 @@ final class PreviewImageProvider {
         self.resolveImage = resolveImage
     }
 
-    /// The IDs to download ahead of scrubbing, in order, each resolved later by `image(for:)`.
-    ///
-    /// Trickplay doesn't say how many sheets exist, so its IDs are unbounded.
+    /// Download each chapter image or trickplay sheet once, including a partial final sheet.
     var downloadIDs: AnySequence<Int> {
         switch source {
         case let .chapters(chapters):
-            AnySequence(chapters.indices.filter { chapters[$0].imageSource?.url != nil })
-        case .trickplay:
-            AnySequence(0...)
+            return AnySequence(chapters.indices.filter { chapters[$0].imageSource?.url != nil })
+        case let .trickplay(trickplay):
+            guard let last = trickplay.lastThumbnail else { return AnySequence(0...) }
+
+            return AnySequence(0 ... (last / trickplay.tilesPerSheet))
         }
     }
 
@@ -85,21 +86,33 @@ final class PreviewImageProvider {
         }
     }
 
-    func image(for seconds: Duration) async -> UIImage? {
+    /// Many scrub positions share one preview. Only start new work when the visible tile changes.
+    func previewIndex(at seconds: Duration) -> Int? {
         switch source {
         case let .chapters(chapters):
             let started = chapters.split(after: seconds, sortedBy: \.startSeconds).atOrBefore
-            guard let index = started.indices.last ?? chapters.indices.first else { return nil }
 
+            return started.lastIndex { $0.imageSource?.url != nil } ?? chapters.firstIndex { $0.imageSource?.url != nil }
+
+        case let .trickplay(trickplay):
+            guard let index = Int(exactly: floor(max(.zero, seconds) / trickplay.interval)) else { return nil }
+
+            return min(index, trickplay.lastThumbnail ?? index)
+        }
+    }
+
+    func image(at index: Int) async -> UIImage? {
+        guard index >= 0, !Task.isCancelled else { return nil }
+
+        switch source {
+        case .chapters:
             return await resolveImage(index)
 
         case let .trickplay(trickplay):
-            guard let thumbnail = Int(exactly: floor(max(.zero, seconds) / trickplay.interval)),
-                  let sheet = await resolveImage(thumbnail / trickplay.tilesPerSheet)
-            else { return nil }
+            guard let sheet = await resolveImage(index / trickplay.tilesPerSheet), !Task.isCancelled else { return nil }
 
             return sheet.getTileImage(
-                index: thumbnail % trickplay.tilesPerSheet,
+                index: index % trickplay.tilesPerSheet,
                 columns: trickplay.columns,
                 tileSize: trickplay.tileSize
             )
@@ -123,6 +136,7 @@ final class PreviewImageProvider {
                 rows: rows,
                 tileSize: CGSize(width: width, height: height),
                 interval: .milliseconds(milliseconds),
+                lastThumbnail: info.thumbnailCount.flatMap { $0 > 0 ? $0 - 1 : nil },
                 sheetURL: { sheet in
                     client.url(with: Paths.getTrickplayTileImage(
                         itemID: itemID,

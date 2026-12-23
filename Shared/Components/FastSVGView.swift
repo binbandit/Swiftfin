@@ -15,9 +15,17 @@ import SwiftUI
 struct FastSVGView: PlatformViewRepresentable {
 
     let data: Data
+    let onFailure: @MainActor () -> Void
 
-    func makeUIView(context: Context) -> some UIView {
-        let imageView = SVGKFastImageView(svgkImage: SVGKImage(data: data))!
+    func makeUIView(context: Context) -> UIView {
+        // SVGKit reads the intrinsic size during view creation, which requires a size or viewBox.
+        guard let image = SVGKImage(data: data), image.hasSize(),
+              let imageView = SVGKFastImageView(svgkImage: image)
+        else {
+            Task { @MainActor in onFailure() }
+            return UIView()
+        }
+
         imageView.contentMode = .scaleAspectFit
         imageView.clipsToBounds = true
 
@@ -29,5 +37,5 @@ struct FastSVGView: PlatformViewRepresentable {
         return imageView
     }
 
-    func updateUIView(_ uiView: UIViewType, context: Context) {}
+    func updateUIView(_ uiView: UIView, context: Context) {}
 }

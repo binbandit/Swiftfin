@@ -17,8 +17,7 @@ import SwiftUI
 // TODO: Allow failure to reserve previous state, keeping placeholder if image fails
 struct ImageView<_Image: View, Placeholder: View, Failure: View>: View {
 
-    @State
-    private var sources: [ImageSource]
+    private let sources: [ImageSource]
 
     private var image: (UIImage) -> _Image
     private var pipeline: ImagePipeline
@@ -26,32 +25,46 @@ struct ImageView<_Image: View, Placeholder: View, Failure: View>: View {
     private var failure: Failure
 
     var body: some View {
-        if let currentSource = sources.first {
-            LazyImage(url: currentSource.url, transaction: .init(animation: .linear)) { state in
-                if state.isLoading {
-                    placeholder(currentSource)
-                } else if let container = state.imageContainer {
-                    if let data = container.data {
-                        FastSVGView(data: data)
-                    } else {
-                        image(container.image)
+        // A reused card gets a fresh fallback list. Late completions belong to the old loader.
+        Loader(configuration: self)
+            .id(sources)
+    }
+
+    private struct Loader: View {
+
+        let configuration: ImageView
+
+        @State
+        private var index = 0
+
+        var body: some View {
+            if configuration.sources.indices.contains(index) {
+                let source = configuration.sources[index]
+
+                LazyImage(url: source.url, transaction: .init(animation: .linear)) { state in
+                    if let container = state.imageContainer, !state.isLoading {
+                        if container.type == .svg, let data = container.data {
+                            FastSVGView(data: data) {
+                                index += 1
+                            }
+                        } else {
+                            configuration.image(container.image)
+                        }
+                    } else if state.isLoading || state.error != nil {
+                        configuration.placeholder(source)
                     }
-                } else if state.error != nil {
-                    // The failed source is gone, and the next one is about to load
-                    placeholder(currentSource)
                 }
-            }
-            .pipeline(pipeline)
-            .onDisappear(.lowerPriority)
-            // Moving on when the request fails, rather than when a failure view appears, can't miss a failure
-            // that arrives before the loading state is drawn
-            .onCompletion { result in
-                if case .failure = result {
-                    sources.removeFirstSafe()
+                .pipeline(configuration.pipeline)
+                .onDisappear(.lowerPriority)
+                .onCompletion { result in
+                    if case .failure = result {
+                        index += 1
+                    }
                 }
+                .id(index)
+            } else {
+                configuration.failure
             }
-        } else {
-            failure
         }
     }
 }

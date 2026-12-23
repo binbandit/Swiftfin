@@ -21,6 +21,8 @@ extension VideoPlayer.PlaybackControls {
         let previewImageProvider: PreviewImageProvider
 
         var body: some View {
+            let index = previewImageProvider.previewIndex(at: viewState.scrubbedSeconds)
+
             ZStack {
                 Color.black
 
@@ -28,15 +30,20 @@ extension VideoPlayer.PlaybackControls {
                     Image(uiImage: image)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
-                        .id(image.hashValue)
                 }
             }
-            .task(id: viewState.scrubbedSeconds, priority: .userInitiated) {
-                let newImage = await previewImageProvider.image(for: viewState.scrubbedSeconds)
+            .task(id: index, priority: .userInitiated) {
+                guard let index else {
+                    image = nil
+                    return
+                }
+
+                let newImage = await previewImageProvider.image(at: index)
                 guard !Task.isCancelled else { return }
 
                 image = newImage
             }
+            .id(ObjectIdentifier(previewImageProvider))
         }
     }
 }

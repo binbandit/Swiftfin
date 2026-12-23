@@ -58,8 +58,14 @@ final class MediaSegmentObserver: MediaSessionObserver, VideoPlayerOverlayAction
 
                     segments = MediaSegment.segments(from: values, itemID: itemID)
 
-                    if let position = self.mediaSession?.seconds {
-                        updateSegments(at: position)
+                    guard segments.contains(where: { $0.skipTitle != nil }) else { return }
+
+                    positionObservation = ObservationToken { [weak mediaSession = self.mediaSession] in
+                        mediaSession?.seconds
+                    } onChange: { [weak self] position in
+                        if let position {
+                            self?.updateSegments(at: position)
+                        }
                     }
                 } catch {
                     guard !Task.isCancelled else { return }
@@ -68,14 +74,6 @@ final class MediaSegmentObserver: MediaSessionObserver, VideoPlayerOverlayAction
                 }
             }
             .asAnyCancellable()
-
-            positionObservation = ObservationToken { [weak mediaSession] in
-                mediaSession?.seconds
-            } onChange: { [weak self] position in
-                if let position {
-                    self?.updateSegments(at: position)
-                }
-            }
         }
 
         return AnyCancellable { [self] in
@@ -92,19 +90,22 @@ final class MediaSegmentObserver: MediaSessionObserver, VideoPlayerOverlayAction
     }
 
     private func updateSegments(at position: Duration) {
-        passedSegmentIDs = Set(
-            segments
-                .filter { position >= $0.end || (position >= $0.start && passedSegmentIDs.contains($0.id)) }
-                .map(\.id)
-        )
+        var candidate: MediaSegment?
+        for segment in segments {
+            if position < segment.start {
+                passedSegmentIDs.remove(segment.id)
+            } else if position >= segment.end {
+                passedSegmentIDs.insert(segment.id)
+            } else if candidate == nil, !passedSegmentIDs.contains(segment.id),
+                      let mediaSession, mediaSession.canSeek,
+                      segment.skipTarget(at: position, duration: mediaSession.playbackState.duration ?? mediaSession.item.runtime) != nil
+            {
+                candidate = segment
+            }
+        }
 
-        let duration = mediaSession?.playbackState.duration ?? mediaSession?.item.runtime
-        let segment = mediaSession?.canSeek == true ? segments.first {
-            !passedSegmentIDs.contains($0.id) && $0.skipTarget(at: position, duration: duration) != nil
-        } : nil
-
-        if segment?.id != activeSegment?.id {
-            activeSegment = segment
+        if candidate?.id != activeSegment?.id {
+            activeSegment = candidate
         }
     }
 
@@ -123,38 +124,42 @@ final class MediaSegmentObserver: MediaSessionObserver, VideoPlayerOverlayAction
 
         // During the credits, start the next episode as autoplay would, rather than seeking to the end first.
         if segment.type == .outro, let next = Self.autoPlayEpisode(after: mediaSession) {
-            return [VideoPlayerOverlayAction(
-                id: segment.id,
-                title: L10n.nextEpisode,
-                systemImage: "forward.end.fill",
-                preview: next.item
-            ) { [
+            return [
+                VideoPlayerOverlayAction(
+                    id: segment.id,
+                    title: L10n.nextEpisode,
+                    systemImage: "forward.end.fill",
+                    preview: next.item
+                ) { [
+                    weak self,
+                    weak item
+                ] in
+                    guard let self, let mediaSession = self.mediaSession, let item, self.item === item,
+                          mediaSession.playbackItem === item, mediaSession.state == .playback,
+                          let next = Self.autoPlayEpisode(after: mediaSession) else { return }
+
+                    mediaSession.playNewItem(intent: next)
+                }
+            ]
+        }
+
+        return [
+            VideoPlayerOverlayAction(id: segment.id, title: title, systemImage: "forward.end.fill") { [
                 weak self,
                 weak item
             ] in
                 guard let self, let mediaSession = self.mediaSession, let item, self.item === item,
-                      mediaSession.playbackItem === item, mediaSession.state == .playback,
-                      let next = Self.autoPlayEpisode(after: mediaSession) else { return }
+                      mediaSession.playbackItem === item, mediaSession.state == .playback, mediaSession.canSeek, !mediaSession.isSeeking,
+                      let target = segment.skipTarget(
+                          at: mediaSession.seconds,
+                          duration: mediaSession.playbackState.duration ?? mediaSession.item.runtime
+                      ) else { return }
 
-                mediaSession.playNewItem(intent: next)
-            }]
-        }
-
-        return [VideoPlayerOverlayAction(id: segment.id, title: title, systemImage: "forward.end.fill") { [
-            weak self,
-            weak item
-        ] in
-            guard let self, let mediaSession = self.mediaSession, let item, self.item === item,
-                  mediaSession.playbackItem === item, mediaSession.state == .playback, mediaSession.canSeek, !mediaSession.isSeeking,
-                  let target = segment.skipTarget(
-                      at: mediaSession.seconds,
-                      duration: mediaSession.playbackState.duration ?? mediaSession.item.runtime
-                  ) else { return }
-
-            // A seek can land just short of the target, which must not bring the button back.
-            passedSegmentIDs.insert(segment.id)
-            activeSegment = nil
-            mediaSession.seek(to: target)
-        }]
+                // A seek can land just short of the target, which must not bring the button back.
+                passedSegmentIDs.insert(segment.id)
+                activeSegment = nil
+                mediaSession.seek(to: target)
+            }
+        ]
     }
 }

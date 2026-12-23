@@ -38,7 +38,7 @@ final class PlaybackTemporaryFiles {
 
     /// Downloads the provider's images in order, one at a time, ahead of use.
     ///
-    /// Stops at the first image that fails, since trickplay doesn't say how many sheets exist.
+    /// Stops on failure, including at the end of a trickplay stream without a thumbnail count.
     func download(for provider: PreviewImageProvider) {
         guard !isRemoved, preloadTask == nil else { return }
 

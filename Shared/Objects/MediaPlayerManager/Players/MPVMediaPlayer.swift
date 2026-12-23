@@ -210,7 +210,9 @@ extension MPVMediaPlayer: VideoMediaPlayer {
                 return
             }
 
-            if let track = player.audioTracks.first(where: { $0.mpvID == index }), !track.isSelected {
+            // MPV applies track changes asynchronously. Its snapshot can still show
+            // the track we're switching back to while another selection is queued.
+            if let track = player.audioTracks.first(where: { $0.mpvID == index }) {
                 player.selectTrack(track.id)
             }
 
@@ -262,9 +264,7 @@ extension MPVMediaPlayer: VideoMediaPlayer {
 
         let track = player.subtitleTracks.first { $0.mpvID == index }
 
-        if player.selectedSubtitle(for: role)?.id != track?.id {
-            player.selectSubtitle(track?.id, for: role)
-        }
+        player.selectSubtitle(track?.id, for: role)
     }
 
     private func observePlayback(of item: MediaPlayerItem) {

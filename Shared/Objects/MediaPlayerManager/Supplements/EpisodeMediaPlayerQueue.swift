@@ -137,46 +137,23 @@ final class EpisodeMediaPlayerQueue: MediaPlayerQueue {
         state = .initial
     }
 
-    private func getAdjacentEpisodes(for item: BaseItemDto?) async throws {
-        guard let item, let seriesID = item.seriesID, item.type == .episode else { return }
+    private func getAdjacentEpisodes(for item: BaseItemDto) async throws {
+        guard item.type == .episode, let seriesID = item.seriesID?.nilIfBlank, let itemID = item.id?.nilIfBlank else { return }
         guard let session = mediaSession?.userSession else {
             throw UserSessionError.missingCurrentSession
         }
 
         let parameters = Paths.GetEpisodesParameters(
             userID: session.user.id,
-            adjacentTo: item.id!,
+            adjacentTo: itemID,
             limit: 3
         )
 
         let request = Paths.getEpisodes(seriesID: seriesID, parameters: parameters)
         let response = try await session.send(request)
 
-        // 4 possible states:
-        //  1 - only current episode
-        //  2 - two episodes with next episode
-        //  3 - two episodes with previous episode
-        //  4 - three episodes with current in middle
-
-        // 1
-        guard let items = response.value.items, items.count > 1 else { return }
-
-        var previousItem: BaseItemDto?
-        var nextItem: BaseItemDto?
-
-        if items.count == 2 {
-            if items[0].id == item.id {
-                // 2
-                nextItem = items[1]
-
-            } else {
-                // 3
-                previousItem = items[0]
-            }
-        } else {
-            nextItem = items[2]
-            previousItem = items[0]
-        }
+        guard !Task.isCancelled, let items = response.value.items,
+              let current = items.firstIndex(where: { $0.id == itemID }) else { return }
 
         let bitrate = mediaSession?.playbackBitrate ?? Defaults[.VideoPlayer.Playback.appMaximumBitrate]
 
@@ -184,12 +161,19 @@ final class EpisodeMediaPlayerQueue: MediaPlayerQueue {
             $0.requestedBitrate = bitrate
             $0.startSeconds = .zero
         }
-        let nextIntent = nextItem.map { PlaybackIntent(item: $0, configuration: configuration) }
-        let previousIntent = previousItem.map { PlaybackIntent(item: $0, configuration: configuration) }
 
-        guard !Task.isCancelled else { return }
+        func intent(at index: Int) -> PlaybackIntent? {
+            guard items.indices.contains(index) else { return nil }
 
-        self.nextItem = nextIntent
-        self.previousItem = previousIntent
+            let episode = items[index]
+            guard let id = episode.id?.nilIfBlank, id != itemID, episode.type == .episode,
+                  episode.isPlayable, episode.isPlaceHolder != true,
+                  !session.titleAvailability.isUnavailable(episode) else { return nil }
+
+            return PlaybackIntent(item: episode, configuration: configuration)
+        }
+
+        nextItem = intent(at: current + 1)
+        previousItem = intent(at: current - 1)
     }
 }

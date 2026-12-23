@@ -98,7 +98,7 @@ final class TitleAvailability: UserSessionService {
     }
 
     func willStart(userSession: UserSession) async {
-        results = CheckResults.load(serverID: userSession.server.id)
+        results = await CheckResults.load(serverID: userSession.server.id)
     }
 
     func didStart(userSession: UserSession) {
@@ -160,7 +160,7 @@ final class TitleAvailability: UserSessionService {
     private func startCheck(userSession: UserSession) {
         guard check == nil else { return }
 
-        check = Task {
+        check = Task(priority: .utility) {
             await runCheck(userSession: userSession)
 
             check = nil
@@ -170,22 +170,22 @@ final class TitleAvailability: UserSessionService {
 
     private func runCheck(userSession: UserSession) async {
         let start = ContinuousClock.now
-        let check = AvailabilityCheck(userSession: userSession, previous: results)
+        let check = AvailabilityCheck(userID: userSession.user.id, previous: results) { userSession.client }
 
         do {
             let results = try await check.run()
+            let requestCount = await check.requestCount
             try Task.checkCancellation()
 
             let didChange = results.unavailableTitleIDs != self.results?.unavailableTitleIDs ||
                 results.missingSeasonIDs != self.results?.missingSeasonIDs
 
             self.results = results
-            try? results.store(serverID: userSession.server.id)
 
             logger.info(
                 "Checked title availability",
                 metadata: [
-                    "requests": .stringConvertible(check.requestCount),
+                    "requests": .stringConvertible(requestCount),
                     "duration": .stringConvertible(ContinuousClock.now - start),
                     "unavailableTitles": .stringConvertible(results.unavailableTitleIDs.count),
                     "missingSeasons": .stringConvertible(results.missingSeasonIDs.count),
@@ -196,6 +196,8 @@ final class TitleAvailability: UserSessionService {
             if didChange, isEnabled {
                 changeSubject.send()
             }
+
+            try? await results.store(serverID: userSession.server.id)
         } catch {
             guard !Task.isCancelled else { return }
 
@@ -217,7 +219,7 @@ final class TitleAvailability: UserSessionService {
 }
 
 /// The last check's results for a server
-private struct CheckResults: Codable {
+private struct CheckResults: Codable, Sendable {
 
     let checkedAt: Date
     /// Movies, series, seasons, and collections with nothing left to play
@@ -233,11 +235,14 @@ private struct CheckResults: Codable {
             .appending(path: "\(serverID).json", directoryHint: .notDirectory)
     }
 
-    static func load(serverID: String) -> Self? {
+    @concurrent
+    static func load(serverID: String) async -> Self? {
         try? JSONDecoder().decode(Self.self, from: Data(contentsOf: url(serverID: serverID)))
     }
 
-    func store(serverID: String) throws {
+    @concurrent
+    func store(serverID: String) async throws {
+        try Task.checkCancellation()
         let url = Self.url(serverID: serverID)
 
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -249,8 +254,7 @@ private struct CheckResults: Codable {
 ///
 /// Movie files and season folders are probed through their storage folder. When a folder's probes disagree, each
 /// title in it is probed. Series, seasons, and collections are unavailable when nothing in them can play.
-@MainActor
-private final class AvailabilityCheck {
+private actor AvailabilityCheck {
 
     private enum Probe {
 
@@ -272,7 +276,9 @@ private final class AvailabilityCheck {
     private static let unavailableSamplesToHideFolder = 5
     private static let maxProbesPerMixedFolder = 200
 
-    private let userSession: UserSession
+    private let userID: String
+    // Resolve the current route on the main actor, keeping catalogue work on this actor.
+    private let client: @MainActor @Sendable () -> JellyfinClient
     private let previous: CheckResults?
     private let previouslyMissingIDs: Set<String>
 
@@ -282,8 +288,9 @@ private final class AvailabilityCheck {
     /// Partly unavailable merged series, by ID, and the series holding their latest remaining season
     private var standInSeriesIDs: [String: String] = [:]
 
-    init(userSession: UserSession, previous: CheckResults?) {
-        self.userSession = userSession
+    init(userID: String, previous: CheckResults?, client: @escaping @MainActor @Sendable () -> JellyfinClient) {
+        self.userID = userID
+        self.client = client
         self.previous = previous
         self.previouslyMissingIDs = previous.map { $0.unavailableTitleIDs.union($0.missingSeasonIDs) } ?? []
     }
@@ -326,10 +333,10 @@ private final class AvailabilityCheck {
             parameters.isRecursive = true
             parameters.limit = 1000
             parameters.startIndex = items.count
-            parameters.userID = userSession.user.id
+            parameters.userID = userID
 
-            let page = try await limited {
-                try await self.userSession.client.send(Paths.getItems(parameters: parameters)).value
+            let page = try await limited { client in
+                try await client.send(Paths.getItems(parameters: parameters)).value
             }
             let pageItems = page.items ?? []
 
@@ -428,8 +435,8 @@ private final class AvailabilityCheck {
         parameters.isStatic = true
 
         do {
-            _ = try await limited {
-                try await self.userSession.client.data(for: Paths.headVideoStream(itemID: fileID, parameters: parameters)) {
+            _ = try await limited { client in
+                try await client.data(for: Paths.headVideoStream(itemID: fileID, parameters: parameters)) {
                     $0.timeoutInterval = 10
                 }
             }
@@ -455,10 +462,10 @@ private final class AvailabilityCheck {
         parameters.isMissing = false
         parameters.limit = limit
         parameters.parentID = season.id
-        parameters.userID = userSession.user.id
+        parameters.userID = userID
 
-        return try await limited {
-            try await self.userSession.client.send(Paths.getItems(parameters: parameters)).value.items ?? []
+        return try await limited { client in
+            try await client.send(Paths.getItems(parameters: parameters)).value.items ?? []
         }
     }
 
@@ -492,10 +499,10 @@ private final class AvailabilityCheck {
         parameters.enableImages = false
         parameters.enableUserData = false
         parameters.fields = [.path]
-        parameters.userID = userSession.user.id
+        parameters.userID = userID
 
-        guard let seasons = try? await limited({
-            try await self.userSession.client.send(Paths.getSeasons(seriesID: id, parameters: parameters)).value.items ?? []
+        guard let seasons = try? await limited({ client in
+            try await client.send(Paths.getSeasons(seriesID: id, parameters: parameters)).value.items ?? []
         }) else {
             return previous?.unavailableTitleIDs.contains(id) == true ? [id] : []
         }
@@ -528,10 +535,10 @@ private final class AvailabilityCheck {
             parameters.enableTotalRecordCount = false
             parameters.enableUserData = false
             parameters.parentID = id
-            parameters.userID = self.userSession.user.id
+            parameters.userID = self.userID
 
-            guard let titleIDs = try? await self.limited({
-                try await self.userSession.client.send(Paths.getItems(parameters: parameters)).value.items?.compactMap(\.id)
+            guard let titleIDs = try? await self.limited({ client in
+                try await client.send(Paths.getItems(parameters: parameters)).value.items?.compactMap(\.id)
             }) else {
                 return self.previous?.unavailableTitleIDs.contains(id) == true ? [id] : []
             }
@@ -566,10 +573,10 @@ private final class AvailabilityCheck {
         parameters.enableUserData = false
         parameters.ids = Array(Set(standInSeriesIDs.values))
         parameters.imageTypeLimit = 1
-        parameters.userID = userSession.user.id
+        parameters.userID = userID
 
-        guard let series = try? await limited({
-            try await self.userSession.client.send(Paths.getItems(parameters: parameters)).value.items ?? []
+        guard let series = try? await limited({ client in
+            try await client.send(Paths.getItems(parameters: parameters)).value.items ?? []
         }) else {
             return previous?.artworkStandIns ?? [:]
         }
@@ -582,7 +589,7 @@ private final class AvailabilityCheck {
     // MARK: - Requests
 
     /// Keeps a few requests in flight so a check doesn't crowd out browsing
-    private func limited<T>(_ request: () async throws -> T) async throws -> T {
+    private func limited<T: Sendable>(_ request: (JellyfinClient) async throws -> T) async throws -> T {
         if availableRequestSlots > 0 {
             availableRequestSlots -= 1
         } else {
@@ -597,15 +604,16 @@ private final class AvailabilityCheck {
             }
         }
 
+        try Task.checkCancellation()
         requestCount += 1
 
-        return try await request()
+        return try await request(client())
     }
 
     private func concurrentUnion<C: Collection>(
         _ elements: C,
-        _ transform: @escaping (C.Element) async -> Set<String>
-    ) async -> Set<String> {
+        _ transform: @escaping @Sendable (C.Element) async -> Set<String>
+    ) async -> Set<String> where C.Element: Sendable {
         await withTaskGroup(of: Set<String>.self) { group in
             for element in elements {
                 group.addTask { await transform(element) }

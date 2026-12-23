@@ -84,8 +84,8 @@ extension MediaInfoSupplement: VideoPlayerSupplement {
                     }
                 }
             }
-            .onChange(of: mediaSession.seconds, initial: true) { _, seconds in
-                let newLabel = makeEndsAtLabel(seconds: seconds)
+            .onChange(of: mediaSession.observedSecond, initial: true) {
+                let newLabel = makeEndsAtLabel(seconds: mediaSession.seconds)
 
                 if newLabel != endsAtLabel {
                     endsAtLabel = newLabel

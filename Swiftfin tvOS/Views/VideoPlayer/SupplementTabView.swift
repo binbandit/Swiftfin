@@ -118,6 +118,8 @@ struct SupplementTabView<Content: View>: PlatformViewControllerRepresentable {
 
             self.selectionPresented = selectionPresented
 
+            guard selection != nil || !hosts.isEmpty else { return }
+
             let ids = Set(data.map(\.id))
 
             for id in hosts.keys.filter({ !ids.contains($0) }) {
@@ -130,7 +132,8 @@ struct SupplementTabView<Content: View>: PlatformViewControllerRepresentable {
                 }
             }
 
-            for supplement in data {
+            // The tab strip stays mounted during playback. Only build the panel being shown.
+            if let selection, let supplement = data.first(where: { $0.id == selection }) {
                 if let host = hosts[supplement.id] {
                     host.content = content(supplement)
                 } else {
@@ -210,7 +213,7 @@ struct SupplementTabView<Content: View>: PlatformViewControllerRepresentable {
                 }
 
                 // Panels become focusable after their host finishes appearing.
-                if newHost != nil, let selection {
+                if let newHost, self.visibleHost === newHost, let selection {
                     self.selectionPresented(selection)
                 }
             }

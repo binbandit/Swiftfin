@@ -109,7 +109,7 @@ final class NowPlayableObserver: MediaSessionObserver {
                 self?.updateRemoteCommands()
             },
             ObservationToken { [weak mediaSession] in
-                mediaSession?.observedSeconds.components.seconds
+                mediaSession?.observedSecond
             } onChange: { [weak self] second in
                 guard let self, second != publishedPositionSecond else {
                     return
@@ -284,7 +284,7 @@ final class NowPlayableObserver: MediaSessionObserver {
     private func updatePlaybackInfo() {
         guard isActive, let mediaSession, let item = mediaSession.playbackItem else { return }
 
-        publishedPositionSecond = mediaSession.observedSeconds.components.seconds
+        publishedPositionSecond = mediaSession.observedSecond
 
         let state = mediaSession.playbackState
         let isAdvancing = mediaSession.playbackRequestStatus == .playing && state.isPlaying
