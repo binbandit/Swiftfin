@@ -254,7 +254,7 @@ final class MediaSession {
         }
 
         var nextIntent = intent
-        if canControlPlayback, let playbackItem {
+        if let playbackItem {
             nextIntent.configuration.continuation = MediaPlaybackContinuation(
                 item: playbackItem.baseItem,
                 source: playbackItem.mediaSource,
@@ -493,7 +493,9 @@ final class MediaSession {
     }
 
     func ended(from player: any MediaPlayer) {
-        guard self.player === player, canControlPlayback, !isSeeking, !item.isLiveStream else { return }
+        guard self.player === player, playbackItem != nil,
+              state == .preparing || state == .playback,
+              !isSeeking, !item.isLiveStream else { return }
         guard let queue, userSession.user.data.configuration?.enableNextEpisodeAutoPlay == true else {
             stop()
             return

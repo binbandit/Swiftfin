@@ -1,5 +1,5 @@
 {
-  "originHash" : "44f58fdeea6e76bcce3fff6bca28ca9c80c66c1dc291bfe7237b799a94fbe046",
+  "originHash" : "fbee2b47ad5cdb06e660f9a8ef51ba9ec8c633167d8bed9edf961127a57a12f3",
   "pins" : [
     {
       "identity" : "blurhashkit",
@@ -123,8 +123,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/jellyfin/jellyfin-sdk-swift.git",
       "state" : {
-        "revision" : "8ce10a167ad0b4145b2bc005acf8bebcfe6ebe46",
-        "version" : "3.3.0"
+        "revision" : "e69dd0358ad33148aded867661e27d71de29d0c3",
+        "version" : "3.4.0"
       }
     },
     {
@@ -177,8 +177,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/LePips/MediaAccessibilityKit",
       "state" : {
-        "revision" : "6c2b50d3f2b6ccfa0105cf5fc6315f1d431ca92a",
-        "version" : "0.3.0"
+        "revision" : "afb0f472fa98b5abf5861bed243c5cda7909b927",
+        "version" : "0.4.0"
       }
     },
     {
@@ -186,8 +186,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/LePips/MPVUI",
       "state" : {
-        "revision" : "23ba5a72375d7472a15898418a49de2c2e9d0d9a",
-        "version" : "0.7.0"
+        "revision" : "07a68c789fc33c33f1a1d8e8d090467594b7e859",
+        "version" : "0.11.0"
       }
     },
     {

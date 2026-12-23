@@ -652,11 +652,11 @@ extension VideoPlayer {
             pendingPlaybackFocusRequest = playbackFocusRequest
 
             completion = { [weak self] finished in
-                guard let self, finished else { return }
+                guard let self else { return }
 
                 if let supplementID {
                     viewState.focusSupplementIfNeeded(supplementID)
-                } else if let playbackFocusRequest {
+                } else if finished, let playbackFocusRequest {
                     restorePlaybackFocusIfNeeded(playbackFocusRequest)
                 }
             }
@@ -679,6 +679,10 @@ extension VideoPlayer {
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
+
+            #if os(tvOS)
+            view.window?.addGestureRecognizer(windowMenuGesture)
+            #endif
 
             if !didInitiallyAppear {
                 viewState.showControls()
@@ -901,6 +905,10 @@ extension VideoPlayer {
         override func viewDidDisappear(_ animated: Bool) {
             super.viewDidDisappear(animated)
 
+            #if os(tvOS)
+            windowMenuGesture.view?.removeGestureRecognizer(windowMenuGesture)
+            #endif
+
             // Covering the player with a full-screen sheet does not end playback.
             if isDismissing {
                 didDismiss()
@@ -928,6 +936,13 @@ extension VideoPlayer {
         // MARK: - tvOS
 
         #if os(tvOS)
+        private lazy var windowMenuGesture: UITapGestureRecognizer = {
+            let gesture = UITapGestureRecognizer()
+            gesture.allowedPressTypes = [NSNumber(value: UIPress.PressType.menu.rawValue)]
+            gesture.delegate = self
+            return gesture
+        }()
+
         override var preferredFocusEnvironments: [UIFocusEnvironment] {
             if viewState.isSupplementFocusPending {
                 return [supplementContainerViewController]
@@ -1177,7 +1192,10 @@ extension VideoPlayer {
         @objc
         private func handleMenuEnded() {
             // Let a system menu or alert consume Back before dismissing player UI.
-            guard !viewState.isFocusOutsidePlayer || viewState.presentation == .hidden else { return }
+            guard !viewState.isFocusOutsidePlayer ||
+                viewState.presentation == .hidden ||
+                UIFocusSystem.focusSystem(for: view)?.focusedItem == nil
+            else { return }
 
             if viewState.isScrubbing {
                 viewState.cancelScrub()
@@ -1221,5 +1239,20 @@ extension VideoPlayer.UIContainerViewController {
     }
 
     typealias OnPressEvent = EventPublisher<PressEvent>
+}
+
+extension VideoPlayer.UIContainerViewController: UIGestureRecognizerDelegate {
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive press: UIPress) -> Bool {
+        let focusedView = UIFocusSystem.focusSystem(for: view)?.focusedItem as? UIView
+        return focusedView?.isDescendant(of: view) != true
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        true
+    }
 }
 #endif
