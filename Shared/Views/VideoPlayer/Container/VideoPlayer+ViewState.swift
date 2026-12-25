@@ -428,7 +428,7 @@ extension VideoPlayer {
         }
 
         init(timer: PokeIntervalTimer? = nil) {
-            self.timer = timer ?? .init(defaultInterval: ViewLayout.platformDefault.isLarge ? 10 : 5)
+            self.timer = timer ?? .init()
 
             self.timer
                 .sink { [weak self] in
@@ -657,9 +657,9 @@ extension VideoPlayer {
         private var autoDismissInterval: TimeInterval {
             #if os(tvOS)
             // Short interval for progress only
-            presentation == .progress ? 2 : 10
+            presentation == .progress ? 2 : 4
             #else
-            5
+            3
             #endif
         }
 
