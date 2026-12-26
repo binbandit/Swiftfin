@@ -1205,10 +1205,10 @@
 				APP_GROUP_IDENTIFIER = "group.$(PRODUCT_BUNDLE_IDENTIFIER:base)";
 				CODE_SIGN_ENTITLEMENTS = "Swiftfin tvOS TopShelf/TopShelf.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 77;
+				CURRENT_PROJECT_VERSION = 78;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Swiftfin tvOS TopShelf/Info.plist";
-				MARKETING_VERSION = 1.4.5;
+				MARKETING_VERSION = 1.4.6;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(inherited).TopShelf";
 				PRODUCT_NAME = TopShelf;
 				SDKROOT = appletvos;
@@ -1231,7 +1231,7 @@
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
 				CODE_SIGN_ENTITLEMENTS = "Swiftfin tvOS/Resources/Swiftfin.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 77;
+				CURRENT_PROJECT_VERSION = 78;
 				DEVELOPMENT_ASSET_PATHS = "";
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -1241,7 +1241,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.4.5;
+				MARKETING_VERSION = 1.4.6;
 				PRODUCT_NAME = Swiftfin;
 				SDKROOT = appletvos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
@@ -1263,7 +1263,7 @@
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
 				CODE_SIGN_ENTITLEMENTS = "Swiftfin tvOS/Resources/Swiftfin.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 77;
+				CURRENT_PROJECT_VERSION = 78;
 				DEVELOPMENT_ASSET_PATHS = "";
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -1273,7 +1273,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.4.5;
+				MARKETING_VERSION = 1.4.6;
 				PRODUCT_NAME = Swiftfin;
 				SDKROOT = appletvos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -1501,10 +1501,10 @@
 				APP_GROUP_IDENTIFIER = "group.$(PRODUCT_BUNDLE_IDENTIFIER:base)";
 				CODE_SIGN_ENTITLEMENTS = "Swiftfin tvOS TopShelf/TopShelf.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 77;
+				CURRENT_PROJECT_VERSION = 78;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Swiftfin tvOS TopShelf/Info.plist";
-				MARKETING_VERSION = 1.4.5;
+				MARKETING_VERSION = 1.4.6;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(inherited).TopShelf";
 				PRODUCT_NAME = TopShelf;
 				SDKROOT = appletvos;
