@@ -16,11 +16,6 @@ struct MediaChaptersSupplement {
     let id: String
     let chapters: [ChapterInfo.FullInfo]
 
-    func chapterID(at seconds: Duration) -> ChapterInfo.FullInfo.ID? {
-        let started = chapters.split(after: seconds, sortedBy: \.startSeconds).atOrBefore
-        return (started.last ?? chapters.first)?.id
-    }
-
     func nextChapterStart(after seconds: Duration) -> Duration? {
         chapters.split(after: seconds, sortedBy: \.startSeconds).after.first?.startSeconds
     }
@@ -63,7 +58,7 @@ extension MediaChaptersSupplement: VideoPlayerSupplement {
         var body: some View {
             VideoPlayer.PosterCollectionView(
                 data: supplement.chapters,
-                currentElementID: supplement.chapterID(at: mediaSession.seconds),
+                currentElementID: mediaSession.currentChapterID,
                 isCompact: viewState.isCompact,
                 action: select
             )

@@ -84,8 +84,8 @@ extension MediaInfoSupplement: VideoPlayerSupplement {
                     }
                 }
             }
-            .onChange(of: mediaSession.seconds, initial: true) { _, seconds in
-                let newLabel = makeEndsAtLabel(seconds: seconds)
+            .onChange(of: mediaSession.observedSecond, initial: true) {
+                let newLabel = makeEndsAtLabel(seconds: mediaSession.seconds)
 
                 if newLabel != endsAtLabel {
                     endsAtLabel = newLabel
@@ -286,6 +286,7 @@ extension MediaInfoSupplement: VideoPlayerSupplement {
                 .clipShape(RoundedRectangle(cornerRadius: 32))
                 .edgePadding()
                 .frame(maxWidth: .infinity, alignment: .topLeading)
+                .focusable(item.isLiveStream && (!item.canBeRecorded || !recordingViewModel.canManageRecordings))
                 .focusSection()
                 .task(id: item.currentProgram?.id) {
                     await recordingViewModel.refresh()

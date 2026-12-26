@@ -13,8 +13,6 @@ struct MPVVideoPlayerView: View {
 
     @Environment(\.scenePhase)
     private var scenePhase
-    @Environment(VideoPlayer.ViewState.self)
-    private var viewState
 
     let player: MPVPlayer
     let textSubtitles: TextSubtitlePresentation
@@ -24,19 +22,13 @@ struct MPVVideoPlayerView: View {
     private var videoSurface: MPVVideoPlayer {
         var surface = MPVVideoPlayer(player: player)
 
-        if isPictureInPictureActive {
+        if isPictureInPictureActive, player.videoFeatureCapabilities.pictureInPictureSubtitles.availability == .available {
             surface = surface.videoOverlay {
                 PictureInPictureSubtitleOverlay(presentation: textSubtitles)
             }
         }
 
         return surface
-    }
-
-    /// An open panel, such as the subtitle offset, covers the bottom of a full-size video. Subtitles sit above it,
-    /// so their timing can be watched while it's adjusted.
-    private var subtitleBottomInset: CGFloat {
-        viewState.isPresentingSupplement && !viewState.isCompact ? viewState.supplementVisibleHeight : 0
     }
 
     private var captionsAreVisible: Bool {
@@ -54,17 +46,40 @@ struct MPVVideoPlayerView: View {
             .offset(layout.renderOffset)
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
             .overlay {
-                if !isPictureInPictureActive, let snapshot = textSubtitles.snapshot {
+                SubtitleLayer(
+                    presentation: textSubtitles,
+                    layout: layout,
+                    isPictureInPictureActive: isPictureInPictureActive,
+                    isVisible: captionsAreVisible
+                )
+            }
+    }
+
+    /// Observe cues here so each line of dialogue leaves the native video surface alone.
+    private struct SubtitleLayer: View {
+
+        @Environment(VideoPlayer.ViewState.self)
+        private var viewState
+
+        let presentation: TextSubtitlePresentation
+        let layout: VideoPlayer.VideoLayout
+        let isPictureInPictureActive: Bool
+        let isVisible: Bool
+
+        /// Keep captions above an open panel while adjusting their timing.
+        private var subtitleBottomInset: CGFloat {
+            viewState.isPresentingSupplement && !viewState.isCompact ? viewState.supplementVisibleHeight : 0
+        }
+
+        var body: some View {
+            ZStack {
+                if !isPictureInPictureActive, let snapshot = presentation.snapshot {
                     TextSubtitleOverlay(snapshot: snapshot, videoLayout: layout, reportCaptions: nil)
                         .padding(.bottom, subtitleBottomInset)
                         .animation(.easeInOut(duration: 0.25), value: subtitleBottomInset)
                 }
             }
-            .modifier(
-                TextSubtitleReporting(
-                    snapshot: textSubtitles.snapshot,
-                    isVisible: captionsAreVisible
-                )
-            )
+            .modifier(TextSubtitleReporting(snapshot: presentation.snapshot, isVisible: isVisible))
+        }
     }
 }

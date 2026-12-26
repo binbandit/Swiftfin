@@ -119,6 +119,10 @@ final class MediaSession {
     private(set) var seconds: Duration = .zero
     private(set) var observedSeconds: Duration = .zero
 
+    // Keep chapter lists and whole-second labels off the frame-by-frame playback clock.
+    private(set) var currentChapterID: ChapterInfo.FullInfo.ID?
+    private(set) var observedSecond: Int64 = 0
+
     @ObservationIgnored
     private var hasReportedPlayback = false
     @ObservationIgnored
@@ -254,7 +258,7 @@ final class MediaSession {
         }
 
         var nextIntent = intent
-        if canControlPlayback, let playbackItem {
+        if let playbackItem {
             nextIntent.configuration.continuation = MediaPlaybackContinuation(
                 item: playbackItem.baseItem,
                 source: playbackItem.mediaSource,
@@ -414,9 +418,9 @@ final class MediaSession {
 
             player.stop()
             timeline.reset(position: item.baseItem.startSeconds ?? .zero)
+            playbackItem = item
             publishTimeline()
 
-            playbackItem = item
             self.intent.configuration = item.configuration
             item.mediaSession = self
 
@@ -493,7 +497,9 @@ final class MediaSession {
     }
 
     func ended(from player: any MediaPlayer) {
-        guard self.player === player, canControlPlayback, !isSeeking, !item.isLiveStream else { return }
+        guard self.player === player, playbackItem != nil,
+              state == .preparing || state == .playback,
+              !isSeeking, !item.isLiveStream else { return }
         guard let queue, userSession.user.data.configuration?.enableNextEpisodeAutoPlay == true else {
             stop()
             return
@@ -687,6 +693,18 @@ final class MediaSession {
 
         if observedSeconds != timeline.observed {
             observedSeconds = timeline.observed
+
+            let second = observedSeconds.components.seconds
+            if observedSecond != second {
+                observedSecond = second
+            }
+        }
+
+        let chapters = playbackItem?.chapters ?? []
+        let started = chapters.split(after: seconds, sortedBy: \.startSeconds).atOrBefore
+        let chapterID = (started.last ?? chapters.first)?.id
+        if currentChapterID != chapterID {
+            currentChapterID = chapterID
         }
 
         if isSeeking != (timeline.pending != nil) {

@@ -143,11 +143,11 @@ Swiftfin offers two player engines: **MPV** and **AVPlayer**. MPV is the default
 
 ## Captions & Accessibility
 
-Both players follow your system caption and audible-media preferences (system *Settings > Accessibility*):
+Both players use the track you choose during playback. If your Jellyfin account remembers subtitle selections, Sofa looks for that language and caption type the next time you play a title. Choosing **Off** still allows forced subtitles for dialogue or signs in another language.
 
-- **Captions** can be set to *Always On*, *Forced Only*, or *Automatic*. Swiftfin prefers captions in your system's preferred languages, favoring SDH captions when available.
+- **Captions** follow Jellyfin's selection when you have no saved choice. The system's **Always On** setting prefers full captions in your preferred languages, including SDH when available. **Automatic** respects Jellyfin's **Off** selection.
 - **Audio Descriptions** are selected automatically when a track is clearly labeled as described audio.
-- **Caption style** (font, size, and color) comes from your system caption styles.
+- **Caption style** comes from your system caption styles. Sofa's size control scales text subtitles from 75% to 200%. Image subtitles such as PGS and VobSub have a fixed size.
 - **Show on Skip Back** follows the system setting. When captions are off, skipping or scrubbing back briefly turns captions on so you can catch missed dialogue, then turns them off again. This works with text subtitles in MPV and with captions AVPlayer can switch locally. It is unavailable if your OS version doesn't provide the setting.
 
 ---

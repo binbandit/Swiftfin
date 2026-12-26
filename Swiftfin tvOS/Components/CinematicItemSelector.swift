@@ -21,10 +21,10 @@ struct CinematicItemSelector<Item: Poster, TopContent: View>: View {
     private var focusedPoster
 
     @State
-    private var selectedPoster: AnyPoster?
+    private var selectedID: Item.ID?
 
-    private let action: (Item) -> Void
     private let items: [Item]
+    private let row: PosterHStack<[Item]>
     private let topContent: (Item) -> TopContent
 
     init(
@@ -33,52 +33,52 @@ struct CinematicItemSelector<Item: Poster, TopContent: View>: View {
         @ViewBuilder topContent: @escaping (Item) -> TopContent
     ) {
         self.items = items
-        self.action = action
         self.topContent = topContent
+
+        // Keep the collection and its action stable while focus changes the logo and backdrop.
+        self.row = PosterHStack(elements: items, displayType: .landscape, size: .medium) { item, _ in
+            action(item)
+        }
     }
 
     private var parentFrame: CGRect {
         frameForParentView[.scrollView, default: .zero].frame
     }
 
-    private var resolvedSelectedPoster: AnyPoster? {
-        selectedPoster ?? items.first.map { AnyPoster($0) }
-    }
-
     private var selectedItem: Item? {
-        resolvedSelectedPoster?._poster as? Item
+        if let selectedID, let item = items.first(where: { $0.id == selectedID }) {
+            return item
+        }
+
+        return items.first
     }
 
     private func updateSelectedPoster() {
-        guard isSectionFocused, let focusedPoster else { return }
+        guard isSectionFocused, let item = focusedPoster?._poster as? Item else { return }
 
-        selectedPoster = focusedPoster
+        selectedID = item.id
     }
 
     var body: some View {
+        let selection = selectedItem
+
         CinematicContentGroupContainer {
             VStack(alignment: .leading, spacing: 10) {
 
-                if let selectedItem {
-                    topContent(selectedItem)
-                        .id(selectedItem.hashValue)
+                if let selection {
+                    topContent(selection)
+                        .id(selection.id)
                         .transition(.opacity)
                 }
 
                 // TODO: fix intrinsic content sizing without frame
-                PosterHStack(
-                    elements: items,
-                    displayType: .landscape,
-                    size: .medium
-                ) { item, _ in
-                    action(item)
-                }
-                .frame(height: 400)
+                row
+                    .frame(height: 400)
             }
         }
         .background(alignment: .top) {
             FadeContentTransitionView(
-                item: resolvedSelectedPoster,
+                item: selection.map { AnyPoster($0) },
                 debounce: 0.5
             ) { item in
                 ImageView(item?.imageSources(for: .landscape, environment: .init(viewContext: .isBackdrop)) ?? [])

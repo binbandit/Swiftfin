@@ -45,7 +45,7 @@ extension SwiftfinApp {
         ImageDecoderRegistry.shared.register { context in
             guard let mimeType = context.urlResponse?.mimeType else { return nil }
 
-            return mimeType.contains("svg") ? ImageDecoders.Empty() : nil
+            return mimeType.contains("svg") ? ImageDecoders.Empty(assetType: .svg) : nil
         }
 
         ImagePipeline.shared = .Swiftfin.posters

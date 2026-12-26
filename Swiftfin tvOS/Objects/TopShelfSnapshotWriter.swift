@@ -33,7 +33,12 @@ final class TopShelfSnapshotWriter {
     private var refreshTask: Task<Void, Never>?
 
     init() {
+        // The initial nil precedes restoration of the saved account.
         userSessionManager.$currentSession
+            .dropFirst()
+            .handleEvents(receiveOutput: { [weak self] session in
+                self?.sessionDidChange(to: session)
+            })
             .map { session -> AnyPublisher<Void, Never> in
                 guard let session else { return Just(()).eraseToAnyPublisher() }
 
@@ -56,6 +61,27 @@ final class TopShelfSnapshotWriter {
             .publisher
             .sink { [weak self] in self?.refresh() }
             .store(in: &cancellables)
+    }
+
+    /// Clear another account's rows immediately, even when the new server is offline.
+    private func sessionDidChange(to session: UserSession?) {
+        refreshTask?.cancel()
+        refreshTask = nil
+
+        guard let snapshot = TopShelfSnapshot.load() else { return }
+
+        if let session, let url = snapshot.sections.first?.items.first?.displayURL,
+           let owner = DeepLink(url), owner.serverID == session.server.id, owner.userID == session.user.id
+        {
+            return
+        }
+
+        do {
+            try TopShelfSnapshot.store(nil)
+            TVTopShelfContentProvider.topShelfContentDidChange()
+        } catch {
+            logger.error("Unable to clear the Top Shelf", metadata: ["error": .string(error.localizedDescription)])
+        }
     }
 
     /// Refreshes after any refresh underway so an older response can't replace a newer one,
@@ -82,16 +108,12 @@ final class TopShelfSnapshotWriter {
 
     private func writeSnapshot() async {
         // Wait for the stored session to be restored
-        guard userSessionManager.state != .initial else { return }
+        guard !Task.isCancelled, let userSession = userSessionManager.currentSession else { return }
 
         do {
-            var snapshot: TopShelfSnapshot?
-
-            if let userSession = userSessionManager.currentSession {
-                snapshot = try await makeSnapshot(for: userSession)
-            }
-
-            guard snapshot != TopShelfSnapshot.load() else { return }
+            let snapshot = try await makeSnapshot(for: userSession)
+            guard !Task.isCancelled, userSessionManager.currentSession === userSession,
+                  snapshot != TopShelfSnapshot.load() else { return }
 
             try TopShelfSnapshot.store(snapshot)
             TVTopShelfContentProvider.topShelfContentDidChange()

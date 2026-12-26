@@ -252,6 +252,7 @@ extension SeriesEpisodeContentGroup {
                 }
                 .focused($focusedElement, equals: .content)
                 .disabled(contentAction == nil)
+                .layoutPriority(1)
             }
             .focusSection()
             .defaultFocus(
@@ -270,18 +271,28 @@ extension SeriesEpisodeContentGroup {
         let content: String
 
         var body: some View {
+            AlternateLayoutView(alignment: .topLeading) {
+                let sizingText = Text(verbatim: "0")
+
+                metadataLayout(header: sizingText, subHeader: sizingText, overview: sizingText)
+            } content: {
+                metadataLayout(header: Text(header), subHeader: Text(subHeader), overview: SeeMoreText(content))
+            }
+        }
+
+        private func metadataLayout(header: Text, subHeader: Text, overview: some View) -> some View {
             VStack(alignment: .leading, spacing: 4) {
-                Text(subHeader)
+                subHeader
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(1, reservesSpace: true)
 
-                Text(header)
+                header
                     .font(.headline)
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
+                    .lineLimit(1, reservesSpace: true)
 
-                SeeMoreText(content)
+                overview
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.leading)
@@ -301,11 +312,7 @@ extension SeriesEpisodeContentGroup {
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
                 .padding(28)
-                .frame(
-                    maxWidth: .infinity,
-                    maxHeight: .infinity,
-                    alignment: .topLeading
-                )
+                .frame(maxWidth: .infinity, alignment: .topLeading)
                 .frame(minHeight: 200)
                 .backport
                 .glassEffect(

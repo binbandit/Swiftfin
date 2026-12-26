@@ -28,7 +28,6 @@ extension VideoPlayer.PlaybackControls.Toolbar.ActionButtons {
                     mediaSession.seek(to: start)
                     mediaSession.setPlaybackRequestStatus(status: .playing)
                 }
-                .disabled(supplement.previousChapterStart(before: mediaSession.seconds) == nil)
             }
         }
     }

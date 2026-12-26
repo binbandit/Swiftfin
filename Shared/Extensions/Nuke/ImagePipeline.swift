@@ -11,6 +11,12 @@ import Foundation
 import Nuke
 import Pulse
 import UIKit
+import UniformTypeIdentifiers
+
+extension AssetType {
+
+    static let svg = AssetType(rawValue: UTType.svg.identifier)
+}
 
 extension ImagePipeline {
 
